@@ -23,6 +23,23 @@ def file_data(text):
     )
 
 
+def test_complete_text_reader_does_not_widen_public_line_pages(monkeypatch):
+    text = "# data\n" * 250 + "x" * 12001
+    api = Mock(return_value=file_data(text))
+    monkeypatch.setattr(snapshots, "gh", api)
+    complete = snapshots.read_file_text("a", "b", "a.py", SHA).data
+    assert complete.text == text and complete.total_lines == 251
+    assert complete.continuation is None and complete.blob_sha == "b" * 40
+    assert complete.source_url.endswith("/a.py#L1-L251")
+    api.assert_called_once()
+    page = snapshots.read_file_lines("a", "b", "a.py", SHA, line_count=200).data
+    assert page.end_line == 200 and page.continuation.start_line == 201
+    assert (
+        snapshots.read_file_lines("a", "b", "a.py", SHA, 251).error.code
+        == "LINE_TOO_LONG"
+    )
+
+
 def test_branch_is_resolved_once_and_continuation_is_pinned(monkeypatch):
     api = Mock(
         side_effect=[

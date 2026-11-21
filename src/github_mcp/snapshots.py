@@ -89,26 +89,12 @@ def _validate_file(owner: str, repo: str, path: str, ref: str) -> Result | None:
     return None
 
 
-def read_file_lines(
-    owner: str,
-    repo: str,
-    path: str,
-    ref: str = "HEAD",
-    start_line: int = 1,
-    line_count: int = 100,
+def read_file_text(
+    owner: str, repo: str, path: str, ref: str = "HEAD"
 ) -> Result[FileChunk]:
-    """Return whole UTF-8 lines with a pinned source link and continuation."""
+    """Internal complete-file read using the same bounded transport and validation."""
     if invalid := _validate_file(owner, repo, path, ref):
         return invalid
-    if (
-        type(start_line) is not int
-        or start_line < 1
-        or type(line_count) is not int
-        or not 1 <= line_count <= 200
-    ):
-        return _error(
-            "INVALID_RANGE", "start_line must be positive; line_count must be 1..200."
-        )
     sha = ref.lower()
     if not SHA.fullmatch(ref):
         revision = resolve_revision(owner, repo, ref)
@@ -157,10 +143,52 @@ def read_file_lines(
         return _error("UNSUPPORTED_FILE", "File is not UTF-8 text.")
     if "\x00" in text:
         return _error("UNSUPPORTED_FILE", "Binary files are not supported.")
+    total = text.count("\n") + int(bool(text) and not text.endswith("\n"))
+    url = f"https://github.com/{owner}/{repo}/blob/{sha}/{quote(path, safe='/')}"
+    return Result(
+        data=FileChunk(
+            repository=f"{owner}/{repo}",
+            commit_sha=sha,
+            blob_sha=blob.lower(),
+            path=path,
+            start_line=1,
+            end_line=total,
+            total_lines=total,
+            text=text,
+            source_url=f"{url}#L1-L{total}" if total else url,
+        )
+    )
+
+
+def read_file_lines(
+    owner: str,
+    repo: str,
+    path: str,
+    ref: str = "HEAD",
+    start_line: int = 1,
+    line_count: int = 100,
+) -> Result[FileChunk]:
+    """Return whole UTF-8 lines with a pinned source link and continuation."""
+    if invalid := _validate_file(owner, repo, path, ref):
+        return invalid
+    if (
+        type(start_line) is not int
+        or start_line < 1
+        or type(line_count) is not int
+        or not 1 <= line_count <= 200
+    ):
+        return _error(
+            "INVALID_RANGE", "start_line must be positive; line_count must be 1..200."
+        )
+    result = read_file_text(owner, repo, path, ref)
+    if result.error:
+        return result
+    assert result.data is not None
+    source = result.data
     # GitHub line anchors count LF separators, not Unicode paragraph separators.
-    lines = text.split("\n")
+    lines = source.text.split("\n")
     lines = [line + "\n" for line in lines[:-1]] + ([lines[-1]] if lines[-1] else [])
-    total = len(lines)
+    total = source.total_lines
     if start_line > max(1, total):
         return _error("INVALID_RANGE", "start_line is beyond the end of the file.")
     selected, used = [], 0
@@ -180,19 +208,19 @@ def read_file_lines(
             owner=owner,
             repo=repo,
             path=path,
-            ref=sha,
+            ref=source.commit_sha,
             start_line=end + 1,
             line_count=line_count,
         )
         if end < total
         else None
     )
-    url = f"https://github.com/{owner}/{repo}/blob/{sha}/{quote(path, safe='/')}"
+    url = source.source_url.split("#", 1)[0]
     return Result(
         data=FileChunk(
-            repository=f"{owner}/{repo}",
-            commit_sha=sha,
-            blob_sha=blob.lower(),
+            repository=source.repository,
+            commit_sha=source.commit_sha,
+            blob_sha=source.blob_sha,
             path=path,
             start_line=start_line,
             end_line=end,
