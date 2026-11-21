@@ -12,7 +12,7 @@ from mcp.client.stdio import stdio_client
 
 
 class StdioTests(unittest.IsolatedAsyncioTestCase):
-    async def test_installed_entrypoints_expose_fourteen_tools(self):
+    async def test_installed_entrypoints_expose_fifteen_tools(self):
         executable = Path(sys.executable).with_name(
             "github-mcp.exe" if os.name == "nt" else "github-mcp"
         )
@@ -76,10 +76,27 @@ class StdioTests(unittest.IsolatedAsyncioTestCase):
                                     "map_python_imports",
                                     "create_python_import_diagram",
                                     "check_python_migration",
+                                    "inspect_python_version_context",
                                 },
                             )
                             for tool in tools:
                                 self.assertEqual(tool.inputSchema["type"], "object")
+                            versions = next(
+                                t
+                                for t in tools
+                                if t.name == "inspect_python_version_context"
+                            )
+                            self.assertIsNotNone(versions.outputSchema)
+                            self.assertTrue(versions.annotations.readOnlyHint)
+                            invalid_version = await session.call_tool(
+                                "inspect_python_version_context",
+                                {"owner": "a", "repo": "b", "lock_path": "../uv.lock"},
+                            )
+                            self.assertTrue(invalid_version.isError)
+                            self.assertEqual(
+                                invalid_version.structuredContent["error"]["code"],
+                                "INVALID_PATH",
+                            )
                             migration_tool = next(
                                 t for t in tools if t.name == "check_python_migration"
                             )

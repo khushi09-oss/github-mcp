@@ -5,7 +5,7 @@ evidence. Read files at a fixed commit, inspect Python dependency declarations
 and imports, and create focused diagrams. Optional graph analysis adds source
 relationships and question-focused walkthroughs. This project is independent of GitHub.
 
-The server exposes fourteen tools and one optional change-planning prompt over
+The server exposes fifteen tools and one optional change-planning prompt over
 stdio. It does not edit repositories, install their dependencies, execute their
 code, or call a model. The MCP client provides the conversation and reasoning.
 
@@ -19,6 +19,7 @@ and [offline fixture measurements](benchmarks/README.md) for verified scope and 
 | Browse a repository and inspect source at one commit | `get_repo`, `list_repo_contents`, `resolve_revision`, `read_file_lines` | Base |
 | Find repositories or indexed code | `list_user_repos`, `search_code` | Base; code search needs GitHub authentication |
 | Inspect declared Python dependencies | `inspect_python_dependencies` | Base |
+| Inspect declared and uv-locked versions | `inspect_python_version_context` | Base |
 | Find and visualize Python import statements | `map_python_imports`, `create_python_import_diagram` | Base |
 | Check the supported Pydantic migration imports | `check_python_migration` | Base |
 | Inspect source relationships or get a guided reading path | `query_repository_graph`, `build_repository_walkthrough` | `analysis` extra |
@@ -163,6 +164,7 @@ repository-write service or model backend.
 | `create_architecture_diagram` | Create Mermaid/text source views (analysis extra), with optional SVG (svg extra) |
 | `build_repository_walkthrough` | Bundle a question-focused reading path, excerpts and diagram (analysis extra) |
 | `inspect_python_dependencies` | Read declared project/optional dependencies from a pinned pyproject.toml |
+| `inspect_python_version_context` | Combine raw declarations with matching uv.lock records at one commit (base install) |
 | `map_python_imports` | Map Python import statements and aliases with pinned evidence (base install) |
 | `create_python_import_diagram` | Visualize files importing a chosen Python module with pinned statement links (base install) |
 | `check_python_migration` | Check two reviewed Pydantic V1-to-V2 import rules with source and official guidance (base install) |
@@ -233,6 +235,47 @@ Existing retrieval/path/error handling applies. Repository strings remain data;
 no build backend, installer or source code runs. This inventory does not apply
 migration rules. The separate import checker supports two Pydantic rules;
 neither tool establishes upgrade safety.
+
+## Declared and locked version context
+
+`inspect_python_version_context(owner, repo, ref="HEAD", manifest_path="pyproject.toml",
+lock_path="uv.lock", package_name="pydantic", target_version=null, max_items=30,
+start_index=0)` combines the existing first 100 raw declaration records with one
+page of matching distribution records from a complete `uv.lock`. For example:
+"Show this repository's declared dependencies and locked Pydantic versions, with
+source evidence. Keep installed versions and platform selection unverified."
+
+Both files use one commit SHA. Declarations remain raw and unfiltered by package;
+their omissions/dynamic fields and nested continuation retain the inventory tool's
+meaning. Lock names use distribution-name normalization, not import-module mapping.
+Format version 1 is supported; lock revision, Python requirement and resolution
+markers are retained without evaluating them. Records preserve duplicates/order,
+optional raw versions and a source-kind label. Lock source URLs are omitted and
+never followed. Citations cover the complete file, not guessed package lines.
+
+`lock_status` distinguishes `found`, `ambiguous` (multiple records),
+`no_matching_entry` and `lock_missing`. Only GitHub's `NOT_FOUND` response gives
+`lock_missing`; explicit access/transport failures remain errors. GitHub can
+[conceal access restrictions with 404](https://docs.github.com/en/rest/using-the-rest-api/troubleshooting-the-rest-api),
+so this status does not establish physical file absence. `installed_version` is
+always null, `complete` is false, and an optional `target_version` is an unverified
+user label (1–100 characters without controls), not a registry lookup or safety claim.
+The server does not check that manifest constraints and lock records agree.
+
+The lockfile is fetched once per call within existing 1,000,000-byte UTF-8 and
+streamed JSON bounds; complete TOML is parsed in an isolated base-install worker.
+The shared single-analysis gate, 45-second/1 GiB process budgets and 1 MB output
+cap apply. More than 20,000 package records fails explicitly. Public line-reading
+limits and the manifest's 200-line/12,000-character budget stay unchanged.
+Invalid or unsupported lockfiles never become empty successful inventories.
+
+Pages contain 1–30 matching records; offsets are 0–20000. Follow the **outer**
+continuation verbatim to this tool for the same SHA/scope/target. The nested
+`declarations.continuation` belongs to `inspect_python_dependencies`. Each page
+reacquires both files and access; no snapshot/cache is retained. Supported portable
+paths end in `pyproject.toml` and `uv.lock`; package names are capped at 200 characters.
+Missing entries do not prove absence. Installed environments, other lock formats,
+dependency resolution, marker selection, code edits and project tests are outside scope.
 
 ## Python import statements
 
