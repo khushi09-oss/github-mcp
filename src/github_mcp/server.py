@@ -1,3 +1,5 @@
+import asyncio
+import functools
 import re
 from typing import Annotated
 from urllib.parse import quote
@@ -34,6 +36,20 @@ SCOPE_QUALIFIER = re.compile(r"(?<!\w)(repo|user|org):(?=\S)", re.IGNORECASE)
 READ_ONLY = ToolAnnotations(
     readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=True
 )
+
+
+def blocking_tool(**options):
+    """Register a synchronous tool so it runs in a thread, not on the event loop."""
+
+    def register(function):
+        @functools.wraps(function)
+        async def run_in_thread(*args, **kwargs):
+            return await asyncio.to_thread(function, *args, **kwargs)
+
+        mcp.tool(**options)(run_in_thread)
+        return function
+
+    return register
 
 
 @mcp.tool(title="Inspect declared and locked Python versions", annotations=READ_ONLY)
@@ -144,7 +160,7 @@ async def map_python_imports(
     ).as_mcp()
 
 
-@mcp.tool(title="Inspect declared Python dependencies", annotations=READ_ONLY)
+@blocking_tool(title="Inspect declared Python dependencies", annotations=READ_ONLY)
 def inspect_python_dependencies(
     owner: str,
     repo: str,
@@ -246,7 +262,7 @@ async def query_repository_graph(
     ).as_mcp()
 
 
-@mcp.tool(title="Resolve repository revision", annotations=READ_ONLY)
+@blocking_tool(title="Resolve repository revision", annotations=READ_ONLY)
 def resolve_revision(
     owner: str, repo: str, ref: str = "HEAD"
 ) -> Annotated[CallToolResult, Result[Revision]]:
@@ -254,7 +270,7 @@ def resolve_revision(
     return snapshots.resolve_revision(owner, repo, ref).as_mcp()
 
 
-@mcp.tool(title="Read commit-pinned file lines", annotations=READ_ONLY)
+@blocking_tool(title="Read commit-pinned file lines", annotations=READ_ONLY)
 def read_file_lines(
     owner: str,
     repo: str,
@@ -283,7 +299,7 @@ def _valid_page(page: int, per_page: int) -> bool:
 
 
 # TOOLS
-@mcp.tool(name="get_repo", title="Get repository details")
+@blocking_tool(name="get_repo", title="Get repository details")
 def get_repo(owner: str, repo: str) -> str:
     """Get information about a GitHub repository."""
     if invalid := snapshots._validate(owner, repo, "HEAD"):
@@ -318,7 +334,7 @@ Created at: {data["created_at"]}
 """
 
 
-@mcp.tool(name="list_user_repos", title="List user repositories")
+@blocking_tool(name="list_user_repos", title="List user repositories")
 def list_user_repos(
     username: str, sort: str = "updated", page: int = 1, per_page: int = 20
 ) -> str:
@@ -364,7 +380,7 @@ def list_user_repos(
     return "\n".join(lines)
 
 
-@mcp.tool(name="list_repo_contents", title="List repository contents")
+@blocking_tool(name="list_repo_contents", title="List repository contents")
 def list_repo_contents(owner: str, repo: str, path: str = "") -> str:
     """Browse the files and folders inside a GitHub repository at a given path.
 
@@ -406,7 +422,7 @@ def list_repo_contents(owner: str, repo: str, path: str = "") -> str:
     return "\n".join(lines)
 
 
-@mcp.tool(name="read_file", title="Read file")
+@blocking_tool(name="read_file", title="Read file")
 def read_file(owner: str, repo: str, path: str) -> str:
     """Read the contents of a specific file in a GitHub repository.
 
@@ -448,7 +464,7 @@ def read_file(owner: str, repo: str, path: str) -> str:
     return f"File: {path}\n\n{content}"
 
 
-@mcp.tool(name="search_code", title="Search code")
+@blocking_tool(name="search_code", title="Search code")
 def search_code(
     query: str, owner: str = "", repo: str = "", page: int = 1, per_page: int = 10
 ) -> str:
