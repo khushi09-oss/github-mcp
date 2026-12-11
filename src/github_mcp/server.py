@@ -1,3 +1,4 @@
+import re
 from typing import Annotated
 from urllib.parse import quote
 
@@ -26,6 +27,9 @@ from github_mcp.models import (
 )
 
 mcp = FastMCP("GitHub MCP")
+
+# Search qualifiers that choose which repositories are searched.
+SCOPE_QUALIFIER = re.compile(r"(?<!\w)(repo|user|org):(?=\S)", re.IGNORECASE)
 
 READ_ONLY = ToolAnnotations(
     readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=True
@@ -461,7 +465,11 @@ def search_code(
         return "Invalid page/per_page; search is limited to the first 1,000 results"
     if not query.strip() or (repo and not owner):
         return "Supply a non-empty query and an owner when specifying repo"
+    if any(name and not snapshots.NAME.fullmatch(name) for name in (owner, repo)):
+        return "Use a GitHub owner and repository name."
     q = query.strip()
+    if owner and SCOPE_QUALIFIER.search(q):
+        return "Remove repo:, user: or org: from the query when owner is set."
     if owner and repo:
         q += f" repo:{owner}/{repo}"
     elif owner:
