@@ -33,6 +33,8 @@ IGNORED_DIRS = {
     ".aws",
     ".local",
 }
+# Downloaded last, so the caps drop these before the main code.
+SECONDARY_DIRS = {"docs", "doc", "examples", "example", "tests", "test", "benchmarks"}
 RESERVED = {"con", "prn", "aux", "nul", "conin$", "conout$"} | {
     f"{p}{n}" for p in ("com", "lpt") for n in "123456789¹²³"
 }
@@ -172,6 +174,13 @@ def _omission(entry: dict) -> str | None:
     return None
 
 
+def _priority(entry: dict, focus_path: str) -> tuple[bool, bool]:
+    """Sort key: the requested file, then main code, then supporting folders."""
+    path = entry["path"]
+    folders = PurePosixPath(path).parts[:-1]
+    return path != focus_path, any(f.casefold() in SECONDARY_DIRS for f in folders)
+
+
 def _read_blob(prefix: str, entry: dict) -> bytes:
     data = _get(f"{prefix}/git/blobs/{entry['sha']}", MAX_BYTES * 2)
     content = data.get("content")
@@ -193,7 +202,12 @@ def _read_blob(prefix: str, entry: dict) -> bytes:
 
 @contextmanager
 def acquire_snapshot(
-    owner: str, repo: str, ref: str = "HEAD", *, temp_parent: Path | None = None
+    owner: str,
+    repo: str,
+    ref: str = "HEAD",
+    *,
+    focus_path: str = "",
+    temp_parent: Path | None = None,
 ) -> Iterator[Snapshot]:
     """Yield private source files until context exit; no cross-request cache exists."""
     revision = resolve_revision(owner, repo, ref)
@@ -213,7 +227,7 @@ def acquire_snapshot(
             prefix="github-mcp-", dir=temp_parent
         ) as directory:
             root = Path(directory).resolve()
-            for entry in entries:
+            for entry in sorted(entries, key=lambda e: _priority(e, focus_path)):
                 if entry["type"] == "tree":
                     continue
                 reason = _omission(entry)
@@ -265,7 +279,13 @@ def acquire_snapshot(
                 files[entry["path"]] = entry["sha"]
                 total += len(raw)
             yield Snapshot(
-                root, f"{owner}/{repo}", sha, tuple(files), files, total, dict(omitted)
+                root,
+                f"{owner}/{repo}",
+                sha,
+                tuple(sorted(files)),
+                files,
+                total,
+                dict(omitted),
             )
     except OSError:
         _fail("SNAPSHOT_IO", "Snapshot storage or cleanup failed.")

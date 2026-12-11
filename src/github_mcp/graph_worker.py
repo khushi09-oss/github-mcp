@@ -51,7 +51,11 @@ def execute(directory: Path) -> Result[GraphView] | Result[Walkthrough]:
             )
         request = json.loads((directory / "input.json").read_text(encoding="utf-8"))
         with acquire_snapshot(
-            request["owner"], request["repo"], request["ref"], temp_parent=directory
+            request["owner"],
+            request["repo"],
+            request["ref"],
+            focus_path=request["focus_path"],
+            temp_parent=directory,
         ) as snapshot:
             if request["focus_path"] and request["focus_path"] not in snapshot.files:
                 return error(

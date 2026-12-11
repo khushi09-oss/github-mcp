@@ -609,8 +609,10 @@ Limits: 10,000 tree entries, 100 blob downloads, 1,000,000 bytes per file, and
 5,000,000 downloaded file bytes per acquisition. Binary files still consume
 download budgets. JSON response caps are 2 MB for revision/blob reads, 100 KB for
 the pinned Git commit object, and 4 MB for the recursive tree (decimal units).
-Truncated trees fail explicitly. Other omissions are counted by reason, with
-deterministic path ordering. Unsafe paths or corrupt responses abort acquisition.
+Truncated trees fail explicitly. A requested `focus_path` is downloaded first,
+then files outside `docs`, `doc`, `examples`, `example`, `tests`, `test` and
+`benchmarks` folders, then the rest, each group in path order. Omissions are counted
+by reason. Unsafe paths or corrupt responses abort acquisition.
 Portable paths are limited to 180 characters, 20 components and 100 characters
 per component; Windows device names, case collisions and non-NFC paths fail.
 
