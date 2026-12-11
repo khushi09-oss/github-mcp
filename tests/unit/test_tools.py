@@ -54,6 +54,32 @@ class ToolTests(unittest.TestCase):
                     function(*args)
                 gh.assert_not_called()
 
+    def test_scoped_search_cannot_be_widened(self):
+        cases = (
+            dict(query="x", owner="me", repo="public repo:me/private"),
+            dict(query="x", owner="me user:other"),
+            dict(query="x repo:me/private", owner="me", repo="public"),
+            dict(query="x -ORG:other", owner="me"),
+            dict(query='x (user:"other")', owner="me"),
+        )
+        for case in cases:
+            with self.subTest(**case):
+                with patch.object(server, "gh") as gh:
+                    server.search_code(**case)
+                gh.assert_not_called()
+
+    def test_search_keeps_ordinary_queries(self):
+        cases = (
+            (dict(query="user: str", owner="me", repo="r"), "user: str repo:me/r"),
+            (dict(query="superuser:x", owner="me"), "superuser:x user:me"),
+            (dict(query="x repo:a/b"), "x repo:a/b"),
+        )
+        for case, sent in cases:
+            with self.subTest(**case):
+                with patch.object(server, "gh", return_value={"items": []}) as gh:
+                    server.search_code(**case)
+                self.assertEqual(gh.call_args.kwargs["params"]["q"], sent)
+
     def test_file_paths_are_percent_encoded(self):
         for function in (server.read_file, server.list_repo_contents):
             with self.subTest(tool=function.__name__):
