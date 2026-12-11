@@ -38,6 +38,41 @@ class ToolTests(unittest.TestCase):
                 with self.subTest(tool=function.__name__):
                     self.assertEqual(function(*args), "Not found")
 
+    def test_inputs_that_escape_the_endpoint_never_reach_github(self):
+        cases = (
+            (server.get_repo, ("..", "user")),
+            (server.get_repo, ("owner", "../../user")),
+            (server.list_user_repos, ("../user",)),
+            (server.list_repo_contents, ("..", "repo")),
+            (server.list_repo_contents, ("owner", "repo", "../../../../user/repos")),
+            (server.read_file, ("owner/extra", "repo", "README.md")),
+            (server.read_file, ("owner", "repo", "../../../../gists")),
+        )
+        for function, args in cases:
+            with self.subTest(tool=function.__name__, args=args):
+                with patch.object(server, "gh") as gh:
+                    function(*args)
+                gh.assert_not_called()
+
+    def test_file_paths_are_percent_encoded(self):
+        for function in (server.read_file, server.list_repo_contents):
+            with self.subTest(tool=function.__name__):
+                with patch.object(server, "gh", return_value={"error": "x"}) as gh:
+                    function("owner", "repo", "%2e%2e/a?ref=b#c")
+                self.assertEqual(
+                    gh.call_args.args[0],
+                    "/repos/owner/repo/contents/%252e%252e/a%3Fref%3Db%23c",
+                )
+
+    def test_directory_listing_tolerates_surrounding_slashes(self):
+        for path, expected in (("", ""), ("/", ""), ("src/", "src")):
+            with self.subTest(path=path):
+                with patch.object(server, "gh", return_value=[]) as gh:
+                    server.list_repo_contents("owner", "repo", path)
+                self.assertEqual(
+                    gh.call_args.args[0], f"/repos/owner/repo/contents/{expected}"
+                )
+
     def test_read_file_decodes_unicode_and_reports_truncation(self):
         content = "Study buddy: \u2605\n" * 300
         data = {
