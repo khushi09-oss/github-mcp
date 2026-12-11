@@ -1,5 +1,6 @@
 import asyncio
 import base64
+import hashlib
 from unittest.mock import Mock
 
 import pytest
@@ -17,7 +18,7 @@ def manifest(text):
         encoding="base64",
         content=base64.b64encode(raw).decode(),
         size=len(raw),
-        sha="b" * 40,
+        sha=hashlib.sha1(b"blob %d\0" % len(raw) + raw).hexdigest(),
     )
 
 

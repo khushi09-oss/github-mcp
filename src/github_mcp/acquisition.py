@@ -2,7 +2,6 @@
 
 import base64
 import binascii
-import hashlib
 import os
 import tempfile
 import unicodedata
@@ -15,7 +14,7 @@ from typing import Never
 
 from github_mcp.github import gh
 from github_mcp.models import ToolError
-from github_mcp.snapshots import MAX_BYTES, SHA, resolve_revision
+from github_mcp.snapshots import MAX_BYTES, SHA, git_blob_sha, resolve_revision
 
 MAX_FILES = 100
 MAX_TOTAL_BYTES = 5_000_000
@@ -187,11 +186,7 @@ def _read_blob(prefix: str, entry: dict) -> bytes:
         raw = base64.b64decode("".join(content.split()), validate=True)
     except (ValueError, binascii.Error):
         _fail("INVALID_RESPONSE", "Invalid blob encoding.")
-    if (
-        len(raw) != entry["size"]
-        or hashlib.sha1(b"blob " + str(len(raw)).encode() + b"\0" + raw).hexdigest()
-        != entry["sha"]
-    ):
+    if len(raw) != entry["size"] or git_blob_sha(raw) != entry["sha"]:
         _fail("INVALID_RESPONSE", "Blob content does not match its identity.")
     return raw
 
