@@ -7,8 +7,10 @@ import tempfile
 import unicodedata
 from collections import Counter
 from collections.abc import Iterator
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from dataclasses import dataclass
+from functools import partial
 from pathlib import Path, PurePosixPath
 from typing import Never
 
@@ -19,6 +21,7 @@ from github_mcp.snapshots import MAX_BYTES, SHA, git_blob_sha, resolve_revision
 MAX_FILES = 100
 MAX_TOTAL_BYTES = 5_000_000
 MAX_ENTRIES = 10_000
+MAX_PARALLEL_DOWNLOADS = 8
 SOURCE_SUFFIXES = {".py", ".js", ".jsx", ".ts", ".tsx", ".mjs", ".cjs"}
 IGNORED_DIRS = {
     ".git",
@@ -181,6 +184,37 @@ def _priority(entry: dict, focus_path: str) -> tuple[bool, bool]:
     return path != focus_path, any(f.casefold() in SECONDARY_DIRS for f in folders)
 
 
+def _select(entries: list[dict], focus_path: str, omitted: Counter[str]) -> list[dict]:
+    """Choose what to download from tree metadata alone, counting what is left out."""
+    selected: list[dict] = []
+    total = 0
+    for entry in sorted(entries, key=lambda e: _priority(e, focus_path)):
+        if entry["type"] == "tree":
+            continue
+        reason = _omission(entry)
+        if reason:
+            omitted[reason] += 1
+            continue
+        size = entry.get("size")
+        if type(size) is not int or size < 0:
+            _fail("INVALID_RESPONSE", "Invalid Git blob size.")
+        reason = (
+            "file_size_limit"
+            if size > MAX_BYTES
+            else "file_count_limit"
+            if len(selected) >= MAX_FILES
+            else "total_size_limit"
+            if total + size > MAX_TOTAL_BYTES
+            else None
+        )
+        if reason:
+            omitted[reason] += 1
+            continue
+        selected.append(entry)
+        total += size
+    return selected
+
+
 def _read_blob(prefix: str, entry: dict) -> bytes:
     data = _get(f"{prefix}/git/blobs/{entry['sha']}", MAX_BYTES * 2)
     content = data.get("content")
@@ -218,40 +252,18 @@ def acquire_snapshot(
     prefix = f"/repos/{owner}/{repo}"
     entries = _entries(prefix, sha)
     omitted: Counter[str] = Counter()
+    selected = _select(entries, focus_path, omitted)
     files: dict[str, str] = {}
     total = 0
-    downloaded = 0
-    download_count = 0
     try:
         with tempfile.TemporaryDirectory(
             prefix="github-mcp-", dir=temp_parent
         ) as directory:
             root = Path(directory).resolve()
-            for entry in sorted(entries, key=lambda e: _priority(e, focus_path)):
-                if entry["type"] == "tree":
-                    continue
-                reason = _omission(entry)
-                if reason:
-                    omitted[reason] += 1
-                    continue
-                size = entry.get("size")
-                if type(size) is not int or size < 0:
-                    _fail("INVALID_RESPONSE", "Invalid Git blob size.")
-                reason = (
-                    "file_size_limit"
-                    if size > MAX_BYTES
-                    else "file_count_limit"
-                    if download_count >= MAX_FILES
-                    else "total_size_limit"
-                    if downloaded + size > MAX_TOTAL_BYTES
-                    else None
-                )
-                if reason:
-                    omitted[reason] += 1
-                    continue
-                raw = _read_blob(prefix, entry)
-                downloaded += len(raw)
-                download_count += 1
+            # _read_blob verifies each size, so the budgets chosen above still hold.
+            with ThreadPoolExecutor(MAX_PARALLEL_DOWNLOADS) as pool:
+                blobs = list(pool.map(partial(_read_blob, prefix), selected))
+            for entry, raw in zip(selected, blobs, strict=True):
                 try:
                     raw.decode("utf-8")
                 except UnicodeDecodeError:

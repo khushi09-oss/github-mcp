@@ -4,6 +4,8 @@ import base64
 import hashlib
 import json
 import sys
+import threading
+import time
 from unittest.mock import Mock
 
 import pytest
@@ -82,3 +84,44 @@ def test_workers_ask_for_the_focus_file(monkeypatch, tmp_path, worker):
     (tmp_path / "input.json").write_text(json.dumps(request), encoding="utf-8")
     result = worker.execute(tmp_path)
     assert result.error is None or result.error.code == "REACHED"
+
+
+def watch_downloads(monkeypatch, on_blob):
+    """Run on_blob inside every fake file download."""
+    fake = acquisition.gh
+
+    def gh(path, **kwargs):
+        if "/git/blobs/" in path:
+            on_blob()
+        return fake(path, **kwargs)
+
+    monkeypatch.setattr(acquisition, "gh", gh)
+
+
+def test_files_download_at_the_same_time(monkeypatch):
+    paths = ["a.py", "b.py", "c.py", "d.py"]
+    repository(monkeypatch, paths, max_files=4)
+    # Each download waits for the other three, so one-at-a-time times out.
+    everyone = threading.Barrier(4)
+    watch_downloads(monkeypatch, lambda: everyone.wait(timeout=2))
+    with acquisition.acquire_snapshot("a", "b") as snapshot:
+        assert snapshot.files == tuple(paths)
+
+
+def test_parallel_downloads_are_bounded(monkeypatch):
+    repository(monkeypatch, [f"f{n:02}.py" for n in range(40)], max_files=40)
+    lock = threading.Lock()
+    running = [0, 0]  # now, peak
+
+    def download():
+        with lock:
+            running[0] += 1
+            running[1] = max(running)
+        time.sleep(0.01)
+        with lock:
+            running[0] -= 1
+
+    watch_downloads(monkeypatch, download)
+    with acquisition.acquire_snapshot("a", "b") as snapshot:
+        assert len(snapshot.files) == 40
+    assert 1 < running[1] <= 8
