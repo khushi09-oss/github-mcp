@@ -74,15 +74,7 @@ def resolve_revision(owner: str, repo: str, ref: str = "HEAD") -> Result[Revisio
     )
 
 
-def read_file_lines(
-    owner: str,
-    repo: str,
-    path: str,
-    ref: str = "HEAD",
-    start_line: int = 1,
-    line_count: int = 100,
-) -> Result[FileChunk]:
-    """Return whole UTF-8 lines with a pinned source link and continuation."""
+def _validate_file(owner: str, repo: str, path: str, ref: str) -> Result | None:
     if error := _validate(owner, repo, ref):
         return error
     if (
@@ -94,6 +86,20 @@ def read_file_lines(
         return _error(
             "INVALID_PATH", "Use a relative POSIX file path without dot segments."
         )
+    return None
+
+
+def read_file_lines(
+    owner: str,
+    repo: str,
+    path: str,
+    ref: str = "HEAD",
+    start_line: int = 1,
+    line_count: int = 100,
+) -> Result[FileChunk]:
+    """Return whole UTF-8 lines with a pinned source link and continuation."""
+    if invalid := _validate_file(owner, repo, path, ref):
+        return invalid
     if (
         type(start_line) is not int
         or start_line < 1

@@ -1,4 +1,5 @@
 from typing import Annotated
+from urllib.parse import quote
 
 from mcp.server.fastmcp import FastMCP
 from mcp.types import CallToolResult, ToolAnnotations
@@ -246,6 +247,9 @@ def _valid_page(page: int, per_page: int) -> bool:
 @mcp.tool(name="get_repo", title="Get repository details")
 def get_repo(owner: str, repo: str) -> str:
     """Get information about a GitHub repository."""
+    if invalid := snapshots._validate(owner, repo, "HEAD"):
+        assert invalid.error is not None
+        return invalid.error.message
     data = gh(f"/repos/{owner}/{repo}")
     if not isinstance(data, dict):
         return "Unexpected response from GitHub"
@@ -287,6 +291,8 @@ def list_user_repos(
         page: Positive page number (default: 1).
         per_page: Repositories per page, 1-100 (default: 20).
     """
+    if not snapshots.NAME.fullmatch(username) or username in {".", ".."}:
+        return "Use a GitHub username."
     if not _valid_page(page, per_page):
         return "page must be positive and per_page must be between 1 and 100"
     data = gh(
@@ -328,7 +334,16 @@ def list_repo_contents(owner: str, repo: str, path: str = "") -> str:
         repo: Repository name
         path: Folder path to browse (default: '' for root)
     """
-    data = gh(f"/repos/{owner}/{repo}/contents/{path}")
+    path = path.strip("/")
+    invalid = (
+        snapshots._validate_file(owner, repo, path, "HEAD")
+        if path
+        else snapshots._validate(owner, repo, "HEAD")
+    )
+    if invalid:
+        assert invalid.error is not None
+        return invalid.error.message
+    data = gh(f"/repos/{owner}/{repo}/contents/{quote(path)}")
     if isinstance(data, dict) and "error" in data:
         return data["error"]
     if not isinstance(data, list):
@@ -364,7 +379,10 @@ def read_file(owner: str, repo: str, path: str) -> str:
     import base64
     import binascii
 
-    data = gh(f"/repos/{owner}/{repo}/contents/{path}")
+    if invalid := snapshots._validate_file(owner, repo, path, "HEAD"):
+        assert invalid.error is not None
+        return invalid.error.message
+    data = gh(f"/repos/{owner}/{repo}/contents/{quote(path)}")
     if not isinstance(data, dict):
         return "Unexpected response from GitHub"
     if "error" in data:
