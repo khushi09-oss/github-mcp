@@ -7,9 +7,14 @@ are not vendored into this package.
 
 ## Included behavior
 
-Fourteen read-only tools cover GitHub retrieval, commit-pinned line reads, bounded
+Fifteen read-only tools cover GitHub retrieval, commit-pinned line reads, bounded
 source graphs, Mermaid/text diagrams, optional static SVG and lexical walkthroughs.
 The optional prepare_small_change prompt packages reuse/caller/test guidance.
+Version context combines existing raw declarations with complete uv.lock format-1
+records at one SHA. It retains multiple versions/markers, omissions and missing
+lockfile status without inferring installed versions, marker selection, constraint
+consistency or target availability. An isolated base-install TOML worker shares
+existing acquisition/process limits; it never installs or executes project code.
 Python dependency inventory reads raw pyproject.toml declarations and optional
 groups with pinned manifest evidence and continuation. Two reviewed Pydantic
 V1-to-V2 root-import rules flag the BaseSettings move and validator deprecation
@@ -29,6 +34,7 @@ See [installation and client setup](../README.md) and the reproducible
 [offline evaluation](../benchmarks/README.md).
 
 The base install provides browsing/search, pinned reads, dependency declarations,
+declared/uv-locked version context,
 Python import mapping and import diagrams. The `analysis` extra adds Graphify
 queries, Mermaid/text architecture views and walkthroughs; `svg` includes analysis
 and adds static SVG export for architecture views. Python import diagrams remain
@@ -37,7 +43,7 @@ Mermaid/text only. The optional prompt prepares a plan; it does not apply change
 ## Verification scope
 
 The linked offline benchmark measures retrieval and Graphify artifacts only. It
-does not evaluate dependency inventory, Python import mapping or import diagrams.
+does not evaluate dependency inventory/version context, Python import mapping or import diagrams.
 Those tools and the migration import checker have separate regression and protocol
 checks; the benchmark results must not be presented as measurements of the newer tools.
 
@@ -54,12 +60,13 @@ license text and exclusion of private plans/artifacts. Native SVG is optional;
 Mermaid/text remain available on failure. Python dependency auditing is not a
 complete audit of native transitive code or a guarantee of security.
 
-The latest full SVG-profile suite passed 273 tests and 10 subtests, including
-16 focused migration-check cases. Lint, formatting, types and archive builds passed. A real
-stdio check loaded the built wheel in an existing base-only environment and
-verified five pinned synthetic pages without installing packages. This is not a
-fresh-install or live GitHub check. The earlier hashed Python dependency audit
-was not rerun; dependencies are unchanged. No hosted checks are claimed.
+The latest full SVG-profile suite passed 309 tests and 10 subtests, including
+version-context parser/worker failure cases. Lint, formatting, types, archive builds
+and the hashed Python dependency audit passed. A real SDK stdio check loaded the
+built wheel in an existing base-only environment and verified the fifteenth tool,
+two pinned version pages and real isolated TOML workers without installing packages.
+A separate worker check confirmed network/process denial during parsing. This is
+not a fresh-install or live GitHub check. No hosted checks are claimed.
 
 ## Compatibility, migration and rollback
 

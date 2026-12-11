@@ -14,6 +14,7 @@ from github_mcp import (
     imports,
     migrations,
     snapshots,
+    version_context,
 )
 from github_mcp.github import gh
 from github_mcp.models import (
@@ -29,6 +30,40 @@ mcp = FastMCP("GitHub MCP")
 READ_ONLY = ToolAnnotations(
     readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=True
 )
+
+
+@mcp.tool(title="Inspect declared and locked Python versions", annotations=READ_ONLY)
+async def inspect_python_version_context(
+    owner: str,
+    repo: str,
+    ref: str = "HEAD",
+    manifest_path: str = "pyproject.toml",
+    lock_path: str = "uv.lock",
+    package_name: str = "pydantic",
+    target_version: str | None = None,
+    max_items: int = 30,
+    start_index: int = 0,
+) -> Annotated[CallToolResult, Result[version_context.VersionContext]]:
+    """Read raw declarations and matching uv.lock records at one commit; base install.
+
+    Locked versions/markers are not installed-environment proof. Target is an
+    unverified user label. Follow outer continuation to this tool; nested declaration
+    continuation belongs to inspect_python_dependencies. No source execution,
+    package installation, target lookup or marker evaluation. max_items is 1..30.
+    """
+    return (
+        await version_context.inspect_versions(
+            owner,
+            repo,
+            ref,
+            manifest_path,
+            lock_path,
+            package_name,
+            target_version,
+            max_items,
+            start_index,
+        )
+    ).as_mcp()
 
 
 @mcp.tool(title="Check reviewed Python migration imports", annotations=READ_ONLY)
