@@ -2,6 +2,7 @@
 
 import base64
 import binascii
+import hashlib
 import re
 from urllib.parse import quote
 
@@ -30,6 +31,11 @@ def _validate(owner: str, repo: str, ref: str) -> Result | None:
     if ref in {".", ".."}:
         return _error("INVALID_REF", "Dot path segments are not revisions.")
     return None
+
+
+def git_blob_sha(raw: bytes) -> str:
+    """The ID Git gives a file with exactly these bytes."""
+    return hashlib.sha1(b"blob %d\0" % len(raw) + raw).hexdigest()
 
 
 def _api_error(data: dict | list) -> Result | None:
@@ -137,6 +143,8 @@ def read_file_text(
         return _error("INVALID_RESPONSE", "Invalid base64 file content.")
     if len(raw) != size:
         return _error("INVALID_RESPONSE", "File size does not match its content.")
+    if git_blob_sha(raw) != blob.lower():
+        return _error("INVALID_RESPONSE", "File content does not match its identity.")
     try:
         text = raw.decode("utf-8")
     except UnicodeDecodeError:

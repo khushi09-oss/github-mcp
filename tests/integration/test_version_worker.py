@@ -24,7 +24,7 @@ def test_real_version_worker_limits_network_and_never_runs_source(tmp_path):
     (tmp_path / "input.json").write_text(json.dumps(request), encoding="utf-8")
     # This bootstrap is our test code; fixture text is only parsed by tomllib.
     bootstrap = """
-import base64, os, socket, subprocess, sys
+import base64, hashlib, os, socket, subprocess, sys
 from github_mcp import version_worker, version_context
 def gh(path, **kwargs):
     name = path.rsplit('/', 1)[-1]
@@ -35,7 +35,7 @@ def gh(path, **kwargs):
         assert name == 'uv.lock'
         text = 'version=1\\n' + '# data\\n' * 300 + '# ' + 'x' * 13000 + '\\n[[package]]\\nname="pydantic"\\nversion="1.10"\\nsource={registry="https://never-fetch.invalid/secret"}\\n# import os; raise RuntimeError("never execute")\\n'
     raw = text.encode()
-    return dict(type='file', path=name, encoding='base64', size=len(raw), sha='b' * 40, content=base64.b64encode(raw).decode())
+    return dict(type='file', path=name, encoding='base64', size=len(raw), sha=hashlib.sha1(b'blob %d\\0' % len(raw) + raw).hexdigest(), content=base64.b64encode(raw).decode())
 version_worker.snapshots.gh = gh
 original = version_context.parse_lock
 def parse(*args):

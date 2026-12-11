@@ -1,5 +1,6 @@
 import asyncio
 import base64
+import hashlib
 import json
 from pathlib import Path
 from unittest.mock import Mock
@@ -36,7 +37,7 @@ def file_data(path, text):
         path=path,
         encoding="base64",
         size=len(raw),
-        sha="b" * 40,
+        sha=hashlib.sha1(b"blob %d\0" % len(raw) + raw).hexdigest(),
         content=base64.b64encode(raw).decode(),
     )
 

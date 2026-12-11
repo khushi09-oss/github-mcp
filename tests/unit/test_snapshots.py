@@ -1,5 +1,6 @@
 import asyncio
 import base64
+import hashlib
 from unittest.mock import Mock
 
 import pytest
@@ -18,7 +19,7 @@ def file_data(text):
         path="a.py",
         encoding="base64",
         size=len(raw),
-        sha="b" * 40,
+        sha=hashlib.sha1(b"blob %d\0" % len(raw) + raw).hexdigest(),
         content=base64.b64encode(raw).decode(),
     )
 
@@ -29,7 +30,8 @@ def test_complete_text_reader_does_not_widen_public_line_pages(monkeypatch):
     monkeypatch.setattr(snapshots, "gh", api)
     complete = snapshots.read_file_text("a", "b", "a.py", SHA).data
     assert complete.text == text and complete.total_lines == 251
-    assert complete.continuation is None and complete.blob_sha == "b" * 40
+    assert complete.continuation is None
+    assert complete.blob_sha == file_data(text)["sha"]
     assert complete.source_url.endswith("/a.py#L1-L251")
     api.assert_called_once()
     page = snapshots.read_file_lines("a", "b", "a.py", SHA, line_count=200).data
@@ -160,3 +162,19 @@ def test_invalid_inputs_do_not_call_api(monkeypatch, inputs, code):
     args = dict(owner="a", repo="b", path="a.py", ref=SHA) | inputs
     assert snapshots.read_file_lines(**args).error.code == code
     api.assert_not_called()
+
+
+def test_blob_sha_matches_git():
+    # Expected value is the output of: echo hello | git hash-object --stdin
+    assert (
+        snapshots.git_blob_sha(b"hello\n") == "ce013625030ba8dba906f756967f9e9ca394464a"
+    )
+
+
+def test_content_that_does_not_match_its_blob_sha_is_rejected(monkeypatch):
+    # Same length as the real file, so the size check alone would accept it.
+    swapped = base64.b64encode(b"safe = Nope\n").decode()
+    data = file_data("safe = True\n") | {"content": swapped}
+    monkeypatch.setattr(snapshots, "gh", Mock(return_value=data))
+    result = snapshots.read_file_lines("a", "b", "a.py", SHA)
+    assert result.error.code == "INVALID_RESPONSE"
