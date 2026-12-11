@@ -12,6 +12,37 @@ code, or call a model. The MCP client provides the conversation and reasoning.
 Licensed under [MIT](LICENSE). See the [unpublished release evaluation](docs/RELEASE.md)
 and [offline fixture measurements](benchmarks/README.md) for verified scope and limits.
 
+## Does it help?
+
+A small test compared an AI assistant answering questions about a repository with
+and without this server. The server did not get more answers right.
+
+Ten questions about this repository at commit `d1da4a5` (how the token is
+protected, what the analysis limits are, how downloads are verified, and so on)
+were each asked with and without the server, using the same model, and scored out
+of 2 against an answer key. The bar, set before running: the server had to score
+at least 3 points higher out of 20.
+
+| Assistant setup | Without server | With server |
+| --- | --- | --- |
+| With a terminal (can clone the repository) | 20/20 | 20/20 |
+| Without a terminal (web access only) | 20/20 | 20/20 |
+
+Other differences, which were not part of the bar:
+
+- Without a terminal, the ten questions took about 9 minutes with the server and
+  14 without it, but used about 45% more of the model budget.
+- In spot checks of that run, line numbers cited with the server were exact or one
+  line off. Without it, some were off by up to 13 lines.
+- With a terminal, the server was slower: 5 minutes against 3, on the seven
+  questions that were timed on both sides.
+
+This is a small test: one run per question, one small public repository, and the
+questions and scoring were not independent. Three answers in the first row were
+collected by hand, possibly on a different model. Both sides scored full marks, so the
+questions were too easy to show an accuracy gain. It says nothing about large or
+private repositories.
+
 ## Choose a workflow
 
 | Goal | Tools | Installation |
